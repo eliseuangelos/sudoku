@@ -1,0 +1,53 @@
+# Verificações automáticas a cada Pull Request e a cada push na main.
+# Não publica nada: o GitHub Pages continua publicando direto da branch, como antes.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unitarios:
+    name: "Testes unitários e consistência de versão"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: "Testes unitários (motor, solver, banco, armazenamento, perfil, PWA, SEO)"
+        run: node tests/run-tests.js
+      - name: "Versão única em todos os arquivos"
+        run: node tools/bump-version.js --check
+
+  navegador:
+    name: "Testes de navegador (Chromium)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Instalar Playwright e o Chromium"
+        run: |
+          pip install "playwright>=1.45,<2"
+          python -m playwright install --with-deps chromium
+      - name: "Testes de navegador (herméticos, sem depender da internet)"
+        run: python tests/browser-tests.py
+      - name: "Guardar artefatos se falhar"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: artefatos-dos-testes
+          path: tests/artifacts
+          if-no-files-found: ignore
