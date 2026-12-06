@@ -1,30 +1,45 @@
 /* sudoku-engine.js — motor independente da interface (sem DOM):
-   gera, resolve, valida e classifica Sudokus. */
+   gera, resolve, valida e classifica Sudokus. As técnicas lógicas ficam em sudoku-solver.js.
+   Novidades da v2: geração determinística por semente (desafio diário e links), validação
+   segura de puzzles importados, resolvedor exportado e nível Especialista. */
 const SudokuEngine=(()=>{
 'use strict';
-const ROW=i=>(i/9)|0,COL=i=>i%9,BOX=i=>((i/27)|0)*3+((COL(i)/3)|0);
-const pop=m=>{let c=0;for(;m;m&=m-1)c++;return c};
-const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+const SV=SudokuSolver,{ROW,COL,BOX,pop,PEERS}=SV;
 const ALL=[...Array(81).keys()];
-// 27 unidades: para cada k, linha k, coluna k e bloco k (índices 3k, 3k+1, 3k+2)
-const UNITS=[];for(let k=0;k<9;k++)UNITS.push(ALL.filter(i=>ROW(i)===k),ALL.filter(i=>COL(i)===k),ALL.filter(i=>BOX(i)===k));
-const PEERS=ALL.map(i=>ALL.filter(j=>j!==i&&(ROW(j)===ROW(i)||COL(j)===COL(i)||BOX(j)===BOX(i))));
-// pares (bloco, linha/coluna) que se cruzam: base dos Locked Candidates
-const X=[];for(let a=0;a<27;a++)for(let b=0;b<27;b++)if((a%3===2)!==(b%3===2)&&UNITS[a].some(i=>UNITS[b].includes(i)))X.push([UNITS[a],UNITS[b]]);
-const CFG={1:[38,45],2:[32,37],3:[26,31]}; // faixa de pistas por nível (referência)
+// 27 unidades no formato histórico: para cada k, linha k, coluna k e bloco k (índices 3k, 3k+1, 3k+2)
+const UNITS=[];for(let k=0;k<9;k++)UNITS.push(SV.UNITS[k],SV.UNITS[9+k],SV.UNITS[18+k]);
+const CFG={1:[38,45],2:[32,37],3:[26,31],4:[22,26]};   // faixa de pistas por nível (referência; o nível vem da lógica)
 
-// bitmask de candidatos (bits 1..9) de uma célula
+// ---------- aleatoriedade: Math.random por padrão; com semente, 100% reprodutível em qualquer navegador ----------
+function hash32(str){                                   // texto → inteiro de 32 bits (estilo xmur3)
+  let h=1779033703^str.length;
+  for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=(h<<13)|(h>>>19)}
+  h=Math.imul(h^(h>>>16),2246822507);h=Math.imul(h^(h>>>13),3266489909);return(h^(h>>>16))>>>0;
+}
+const mulberry32=a=>()=>{let t=(a=(a+0x6D2B79F5)|0);t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296};
+function makeRng(seed){
+  const f=seed==null?Math.random:mulberry32(hash32(String(seed))),r={
+    next:f,
+    int:(a,b)=>a+Math.floor(f()*(b-a+1)),
+    shuffle:arr=>{for(let i=arr.length-1;i>0;i--){const j=r.int(0,i);[arr[i],arr[j]]=[arr[j],arr[i]]}return arr}
+  };
+  return r;
+}
+
+// ---------- grade ----------
+// bitmask de candidatos (bits 1..9) de uma célula, considerando só os valores da grade
 const cands=(g,i)=>{let m=0x3FE;for(const j of PEERS[i])if(g[j])m&=~(1<<g[j]);return m};
 // sem repetições em nenhuma linha, coluna ou bloco
 const valid=g=>UNITS.every(u=>{let m=0;for(const i of u)if(g[i]){const b=1<<g[i];if(m&b)return false;m|=b}return true});
 
-// Backtracking com MRV (célula com menos candidatos). Para ao atingir `lim` soluções
-// (lim=2 basta para provar unicidade). `random` embaralha a ordem para gerar grades variadas.
-function search(g,lim,random){
-  const R=Array(9).fill(0),C=Array(9).fill(0),B=Array(9).fill(0);let n=0,first=null;
+// Backtracking com MRV (célula com menos candidatos). Para ao atingir `lim` soluções (lim=2 prova unicidade).
+// `rng` embaralha a ordem (grades variadas). `maxNodes` limita o trabalho: estourou → aborted=true.
+// ATENÇÃO: não valida as pistas; use valid()/validate() antes com dados que não sejam do próprio motor.
+function search(g,lim,rng,maxNodes){
+  const R=Array(9).fill(0),C=Array(9).fill(0),B=Array(9).fill(0);let n=0,first=null,nodes=0,aborted=false;
   ALL.forEach(i=>{if(g[i]){const b=1<<g[i];R[ROW(i)]|=b;C[COL(i)]|=b;B[BOX(i)]|=b}});
   const rec=()=>{
+    if(maxNodes&&++nodes>maxNodes){aborted=true;return true}
     let best=-1,bm=0,bc=10;
     for(let i=0;i<81;i++)if(!g[i]){
       const m=~(R[ROW(i)]|C[COL(i)]|B[BOX(i)])&0x3FE,c=pop(m);
@@ -33,7 +48,7 @@ function search(g,lim,random){
     if(best<0){if(!first)first=g.slice();return ++n>=lim}
     if(!bc)return false;
     const ds=[];for(let d=1;d<10;d++)if(bm&(1<<d))ds.push(d);
-    if(random)shuffle(ds);
+    if(rng)rng.shuffle(ds);
     const r=ROW(best),c=COL(best),b=BOX(best);
     for(const d of ds){
       const bit=1<<d;g[best]=d;R[r]|=bit;C[c]|=bit;B[b]|=bit;
@@ -43,85 +58,89 @@ function search(g,lim,random){
     }
     return false;
   };
-  rec();return{n,first};
+  rec();return{n,first,aborted};
 }
-const count=g=>search(g.slice(),2).n;
-
-// Avaliador lógico: resolve só com técnicas humanas. Devolve {level, solved, approx}:
-// level = técnica mais difícil usada (1 Singles; 2 +Locked Candidates; 3 +Naked/Hidden Pairs e X-Wing).
-// `max` limita as técnicas permitidas. Se travar: solved=false e approx=true (classificação
-// inconclusiva), o que NUNCA é tratado como "difícil".
-function rate(p,max=3){
-  const g=p.slice(),C=g.map((v,i)=>v?0:cands(g,i));let top=1;
-  const put=(i,d)=>{g[i]=d;C[i]=0;for(const j of PEERS[i])C[j]&=~(1<<d)};
-  while(g.includes(0)){
-    let ch=false;
-    for(let i=0;i<81;i++)if(!g[i]&&pop(C[i])===1){put(i,Math.log2(C[i]));ch=true}   // Naked Single
-    for(const u of UNITS)for(let d=1;d<10;d++){                                       // Hidden Single
-      const b=1<<d;let n=0,at=0;
-      for(const i of u){if(g[i]===d){n=9;break}if(!g[i]&&C[i]&b){n++;at=i}}
-      if(n===1){put(at,d);ch=true}
-    }
-    if(ch)continue;
-    if(max>=2){
-      for(const[A,B]of X)for(let d=1;d<10;d++){                                       // Locked Candidates
-        const b=1<<d,ca=A.filter(i=>C[i]&b);
-        if(ca.length>1&&ca.every(i=>B.includes(i)))for(const i of B)if(!A.includes(i)&&C[i]&b){C[i]&=~b;ch=true}
-      }
-      if(ch){top=Math.max(top,2);continue}
-    }
-    if(max>=3){
-      for(const u of UNITS){
-        const cs=u.filter(i=>!g[i]);
-        for(const i of cs)if(pop(C[i])===2)for(const j of cs)if(j>i&&C[j]===C[i])     // Naked Pair
-          for(const k of cs)if(k!==i&&k!==j&&C[k]&C[i]){C[k]&=~C[i];ch=true}
-        for(let d=1;d<9;d++)for(let e=d+1;e<10;e++){                                  // Hidden Pair
-          const bd=1<<d,be=1<<e,pd=cs.filter(i=>C[i]&bd),pe=cs.filter(i=>C[i]&be);
-          if(pd.length===2&&pe.length===2&&pd[0]===pe[0]&&pd[1]===pe[1])
-            for(const i of pd)if(C[i]&~(bd|be)){C[i]&=bd|be;ch=true}
-        }
-      }
-      for(let d=1;d<10;d++)for(const o of[0,1]){                                      // X-Wing (o=0 linhas, o=1 colunas)
-        const b=1<<d,L=[],bi=i=>o?COL(i):ROW(i);
-        for(let k=0;k<9;k++){const cs=UNITS[3*k+o].filter(i=>C[i]&b);if(cs.length===2)L.push([k,cs.map(i=>o?ROW(i):COL(i))])}
-        for(let a=0;a<L.length;a++)for(let c=a+1;c<L.length;c++)
-          if(L[a][1][0]===L[c][1][0]&&L[a][1][1]===L[c][1][1])
-            for(const x of L[a][1])for(const i of UNITS[3*x+1-o])
-              if(bi(i)!==L[a][0]&&bi(i)!==L[c][0]&&C[i]&b){C[i]&=~b;ch=true}
-      }
-      if(ch){top=3;continue}
-    }
-    return{level:top,solved:false,approx:true};
-  }
-  return{level:top,solved:true,approx:false,grid:g};
+// número de soluções (0, 1 ou 2=“mais de uma”). Pistas conflitantes → 0; trabalho excessivo → -1.
+const count=g=>{if(!valid(g))return 0;const r=search(Array.from(g),2,null,5e6);return r.aborted?-1:r.n};
+// resolve: {count, solution, aborted}; com pistas conflitantes devolve count 0 de imediato
+function solve(p,maxNodes=5e6){
+  if(!valid(p))return{count:0,solution:null,aborted:false};
+  const r=search(Array.from(p),2,null,maxNodes);
+  return{count:r.aborted?-1:r.n,solution:r.aborted||r.n!==1?null:r.first,aborted:r.aborted};
 }
+// valida um Sudoku vindo de fora (link, digitação): formato, pistas, repetições e solução ÚNICA.
+function validate(p){
+  const bad=reason=>({ok:false,reason});
+  if(!p||p.length!==81)return bad('O Sudoku precisa ter 81 células.');
+  for(let i=0;i<81;i++){const v=p[i];if(!Number.isInteger(v)||v<0||v>9)return bad('Há uma célula com valor fora de 0 a 9.')}
+  let clues=0;for(let i=0;i<81;i++)if(p[i])clues++;
+  if(clues<17)return bad('Poucas pistas: um Sudoku de solução única precisa de pelo menos 17.');
+  if(!valid(p))return bad('Há números repetidos na mesma linha, coluna ou bloco.');
+  const r=search(Array.from(p),2,null,300000);
+  if(r.aborted)return bad('Este Sudoku é complexo demais para ser validado aqui.');
+  if(r.n===0)return bad('Este Sudoku não tem solução.');
+  if(r.n>1)return bad('Este Sudoku tem mais de uma solução.');
+  return{ok:true,solution:r.first,clues};
+}
+// "530070000…" (0 ou . = vazio) → vetor de 81 números; texto inválido → null
+const parse=s=>typeof s==='string'&&/^[0-9.]{81}$/.test(s)?[...s].map(x=>x==='.'?0:+x):null;
 
-// Contingência: um desafio pré-validado por nível (solução única, pistas na faixa e nível
-// confirmado por rate()). Os dígitos são permutados para variar sem perder a validade.
-const FB={"1":["040960200630251847080040106054610370060790001900800402006480700008573620000006930","741968253639251847582347196854612379263794581917835462326489715198573624475126938"],"2":["890761020000300000000002009407908001060210000000030000006075902070009350005603704","893761425652394178714582639437958261569217843128436597346175982271849356985623714"],"3":["590000024007008090003000000700003008000210603000050210005470000600030005070005030","598761324467328591123549867712693458859214673346857219935476182681932745274185936"]};
-function fallback(level){
-  const[P,S]=FB[level],perm=shuffle([1,2,3,4,5,6,7,8,9]),M=s=>[...s].map(x=>+x&&perm[x-1]);
+// ---------- contingência e banco do nível Especialista ----------
+// Um desafio pré-validado por nível (solução única, pistas na faixa e nível confirmado por rate()).
+// Os dígitos são permutados para variar sem perder a validade.
+const FB={"1":["040960200630251847080040106054610370060790001900800402006480700008573620000006930","741968253639251847582347196854612379263794581917835462326489715198573624475126938"],"2":["890761020000300000000002009407908001060210000000030000006075902070009350005603704","893761425652394178714582639437958261569217843128436597346175982271849356985623714"],"3":["590000024007008090003000000700003008000210603000050210005470000600030005070005030","598761324467328591123549867712693458859214673346857219935476182681932745274185936"],"4":["730000200060005040200400080950010000070000130000006000609040007000001050000078002","734189265168725943295463781953817426876254139412936578689542317327691854541378692"]};
+function fallback(level,rng){
+  rng=rng||makeRng();
+  const[P,S]=FB[level],perm=rng.shuffle([1,2,3,4,5,6,7,8,9]),M=s=>[...s].map(x=>+x&&perm[x-1]);
   return{puzzle:M(P),solution:M(S),level,clues:[...P].filter(x=>x>'0').length,rating:level,exact:true,fallback:true};
 }
+// Simetrias que preservam validade, unicidade e a dificuldade lógica: permutar dígitos, faixas, linhas dentro
+// da faixa, pilhas, colunas dentro da pilha e transpor. Um único desafio-base rende milhões de variações.
+function transform(p,s,rng){
+  const dig=rng.shuffle([1,2,3,4,5,6,7,8,9]);
+  const perm=()=>{const o=[];for(const b of rng.shuffle([0,1,2]))for(const k of rng.shuffle([0,1,2]))o.push(b*3+k);return o};
+  const rows=perm(),cols=perm(),tr=rng.next()<.5;
+  const map=a=>{const o=Array(81);for(let r=0;r<9;r++)for(let c=0;c<9;c++){const v=a[rows[r]*9+cols[c]];o[tr?c*9+r:r*9+c]=v?dig[v-1]:0}return o};
+  return{puzzle:map(p),solution:map(s)};
+}
+// Especialista: sorteia um desafio do banco (sudoku-bank.js, gerado e conferido por tools/build-bank.js) e o transforma.
+function expert(rng,opt){
+  const bank=typeof SudokuBank!=='undefined'&&SudokuBank.expert&&SudokuBank.expert.length?SudokuBank.expert:null;
+  const src=bank?bank[rng.int(0,bank.length-1)]:FB[4][0],p=[...src].map(Number),s=solve(p).solution;
+  const t=transform(p,s,rng);
+  return Object.assign({puzzle:t.puzzle,solution:t.solution,level:4,clues:t.puzzle.filter(Boolean).length,rating:4,exact:true,bank:true},opt.seed!=null?{seed:opt.seed}:{});
+}
 
+// ---------- geração ----------
 // 1) grade completa aleatória; 2) remove números mantendo solução única; 3) classifica pela lógica.
 // Só aceita classificação CONCLUSIVA e igual ao nível pedido; senão descarta e tenta de novo.
-// Esgotado o tempo, usa a contingência do nível.
-function generate(level,ms=2500){
-  const[lo,hi]=CFG[level],t0=Date.now();
-  while(Date.now()-t0<ms){
-    const sol=search(Array(81).fill(0),1,true).first,p=sol.slice(),goal=rnd(lo,hi);let clues=81;
-    for(const i of shuffle(ALL.slice())){
+// generate(nível)            → aleatório, com orçamento de tempo (2,5 s); esgotado, usa a contingência;
+// generate(nível, {seed})    → determinístico: mesma semente, mesmo desafio (orçamento por tentativas, não por relógio);
+// generate(nível, ms)        → compatível com a v1.
+function generate(level,opt){
+  if(typeof opt==='number')opt={ms:opt};
+  opt=opt||{};
+  if(!CFG[level])throw new RangeError('Nível inválido: '+level);
+  const rng=makeRng(opt.seed);
+  if(level===4)return expert(rng,opt);
+  const[lo,hi]=CFG[level],seeded=opt.seed!=null,ms=opt.ms||2500,maxAttempts=opt.maxAttempts||40000,t0=Date.now();
+  let attempts=0;
+  while(seeded?attempts<maxAttempts:Date.now()-t0<ms){
+    attempts++;
+    const sol=search(Array(81).fill(0),1,rng).first,p=sol.slice(),goal=rng.int(lo,hi);let clues=81;
+    for(const i of rng.shuffle(ALL.slice())){
       if(clues<=goal)break;
       const v=p[i];p[i]=0;
       if(search(p,2).n===1)clues--;else p[i]=v;
     }
     if(clues>hi)continue;
-    const r=rate(p);
+    const r=SV.rate(p,level);
     // trava de segurança: a dedução lógica precisa reproduzir exatamente a solução
-    if(r.solved&&r.level===level&&r.grid.every((x,i)=>x===sol[i]))return{puzzle:p,solution:sol,level,clues,rating:r.level,exact:true};
+    if(r.solved&&r.level===level&&r.grid.every((x,i)=>x===sol[i]))
+      return Object.assign({puzzle:p,solution:sol,level,clues,rating:r.level,exact:true,attempts},seeded?{seed:opt.seed}:{});
   }
-  return fallback(level);
+  return fallback(level,rng);
 }
-return{generate,fallback,rate,count,valid,cands,pop,PEERS,UNITS,CFG,FB};
+return{generate,fallback,rate:SV.rate,count,solve,validate,parse,valid,cands,pop,transform,makeRng,search,PEERS,UNITS,CFG,FB};
 })();
+if(typeof module!=='undefined')module.exports=SudokuEngine;

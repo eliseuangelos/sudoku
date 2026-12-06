@@ -4,58 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F4F7FB">
-<title>Sudoku</title>
+<title>Sudoku online grátis: Fácil, Médio, Difícil e Especialista</title>
+<meta name="description" content="Jogue Sudoku online em português, de graça e sem anúncios: quatro níveis, desafio diário, dicas que explicam o raciocínio, anotações, impressão em A4 e uso offline.">
+<link rel="canonical" href="https://eliseuangelos.github.io/sudoku/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="Sudoku">
+<meta property="og:title" content="Sudoku online grátis, sem anúncios">
+<meta property="og:description" content="Quatro níveis, desafio diário, dicas que explicam o raciocínio e funcionamento offline. Sem cadastro e sem anúncios.">
+<meta property="og:url" content="https://eliseuangelos.github.io/sudoku/">
+<meta property="og:image" content="https://eliseuangelos.github.io/sudoku/assets/og/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Tabuleiro de Sudoku com o título Sudoku online grátis">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Sudoku online grátis, sem anúncios">
+<meta name="twitter:description" content="Quatro níveis, desafio diário, dicas que explicam o raciocínio e funcionamento offline.">
+<meta name="twitter:image" content="https://eliseuangelos.github.io/sudoku/assets/og/og-image.png">
+<link rel="manifest" href="manifest.webmanifest">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Sudoku","url":"https://eliseuangelos.github.io/sudoku/","applicationCategory":"GameApplication","genre":"Puzzle","operatingSystem":"Qualquer sistema com navegador","inLanguage":"pt-BR","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"},"author":{"@type":"Person","name":"Eliseu Fernandes Laurindo","url":"https://eliseuangelos.github.io/"}}</script>
 <!-- Anti-flash: aplica o tema salvo (dn-theme) ou a preferência do sistema antes da primeira pintura -->
 <script>(function(){try{var t=localStorage.getItem('dn-theme');if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light')}catch(e){}})()</script>
 <!-- Identidade oficial EXECUTIVE DIGITAL (arquivos do site pessoal, sem alterações) -->
 <link rel="icon" href="https://eliseuangelos.github.io/assets/icons/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="https://eliseuangelos.github.io/assets/icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="day-night/day-night.css?v=1">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="preload" href="assets/fonts/inter-400.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="assets/fonts/inter-600.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="day-night/day-night.css?v=2.0.0">
+<link rel="stylesheet" href="style.css?v=2.0.0">
 </head>
 <body>
+<noscript><p class="noscript">O Sudoku precisa de JavaScript para funcionar. Ative o JavaScript no navegador e recarregue a página.</p></noscript>
 <button id="menuBtn" class="icon-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 <header class="top">
   <div class="brand"><img src="https://eliseuangelos.github.io/assets/icons/brand-symbol.svg" alt="" width="32" height="32"><h1>Sudoku</h1></div>
-  <div class="meta"><span id="levelLabel">FÁCIL</span><span id="timer" aria-label="Tempo de jogo">00:00:00</span><div id="alternador"></div></div>
+  <div class="meta"><span id="levelLabel">FÁCIL</span><span id="timer" role="timer" aria-label="Tempo de jogo">00:00:00</span><div id="alternador"></div></div>
 </header>
-<div class="prog"><span id="progTxt">PROGRESSO: 0 / 0</span><i><b id="progBar"></b></i></div>
-<main>
-  <div id="board" class="board" role="group" aria-label="Tabuleiro de Sudoku"></div>
-  <div id="pad" class="pad" aria-label="Teclado numérico"></div>
-  <p id="toast" class="toast" role="status" aria-live="polite"></p>
+<main id="main">
+  <div class="play">
+    <div class="board-col">
+      <div class="prog"><span id="progTxt">PROGRESSO: 0 / 0</span><i id="progI" role="progressbar" aria-label="Progresso do jogo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><b id="progBar"></b></i></div>
+      <div id="modeBar" class="mode-bar" hidden><span id="modeTxt"></span><span id="errTxt"></span></div>
+      <div id="board" class="board" role="group" aria-label="Tabuleiro de Sudoku"></div>
+    </div>
+    <div class="side">
+      <div id="pad" class="pad" role="group" aria-label="Teclado numérico e ferramentas"></div>
+      <section id="hint" class="hint" aria-labelledby="hintTitle" hidden>
+        <div class="hint-head"><h2 id="hintTitle">Dica</h2><span id="hintStep" class="hint-step"></span><button id="hintClose" class="hint-x" type="button" aria-label="Fechar dica"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+        <p id="hintName" class="hint-name"></p>
+        <p id="hintText" class="hint-text"></p>
+        <div class="hint-actions"><button id="hintMore" class="pri" type="button">Mais ajuda</button><button id="hintApply" type="button" hidden>Preencher a célula</button></div>
+      </section>
+      <p id="toast" class="toast" role="status" aria-live="polite"></p>
+    </div>
+  </div>
 </main>
+<section class="about" aria-labelledby="aboutTitle">
+  <h2 id="aboutTitle">Sudoku online grátis, sem anúncios</h2>
+  <p>Jogue Sudoku no computador ou no celular, em português. São quatro níveis (Fácil, Médio, Difícil e Especialista), um desafio diário igual para todos, anotações, dicas que explicam o raciocínio e impressão em A4. Depois da primeira visita o jogo também funciona offline, e o seu progresso fica só neste aparelho.</p>
+  <details>
+    <summary>Como jogar Sudoku</summary>
+    <p>O tabuleiro tem 9 linhas, 9 colunas e 9 blocos de 3×3. Preencha todas as células com números de 1 a 9 sem repetir nenhum número na mesma linha, na mesma coluna ou no mesmo bloco. Todo desafio tem uma única solução, que se encontra só com lógica, sem chute.</p>
+  </details>
+  <details>
+    <summary>Perguntas frequentes</summary>
+    <p><strong>Preciso criar conta?</strong> Não. O jogo não pede cadastro e não usa cookies nem rastreadores.</p>
+    <p><strong>Onde ficam os meus dados?</strong> No seu navegador. Em Configurações você exporta um backup e importa em outro aparelho.</p>
+    <p><strong>Como funciona o desafio diário?</strong> O desafio do dia sai da data (fuso de Brasília) e é igual para todos os jogadores, sem depender de servidor.</p>
+    <p><strong>O que são as técnicas das dicas?</strong> São os raciocínios que resolvem o Sudoku sem tentativa e erro, como Único possível, Posição única, Par nu e X-Wing. A dica mostra onde olhar e explica o motivo.</p>
+  </details>
+</section>
 <footer class="site-footer">
   <p>Desenvolvido por <a href="https://eliseuangelos.github.io/" target="_blank" rel="noopener noreferrer">Eliseu Fernandes Laurindo</a></p>
   <p>© <span data-current-year></span> Eliseu Fernandes Laurindo. Todos os direitos reservados.</p>
 </footer>
+<div id="sr" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="scrim" class="scrim"></div>
 <nav id="drawer" class="drawer" aria-label="Menu principal" inert>
   <div class="drawer-head"><img src="https://eliseuangelos.github.io/assets/icons/brand-symbol.svg" alt="" width="32" height="32"><div><h2>Sudoku</h2><small>Menu de navegação</small></div><button id="closeBtn" class="drawer-close" type="button" aria-label="Fechar menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <section class="grp" aria-labelledby="g-partida"><h3 id="g-partida">Partida</h3>
     <button data-a="new">Novo Sudoku</button>
     <button data-a="restart">Reiniciar Sudoku atual</button>
+    <button data-a="daily" id="dailyBtn">Desafio diário</button>
+    <button data-a="free" id="freeBtn" hidden>Voltar à partida livre</button>
   </section>
   <section class="grp" aria-labelledby="g-nivel"><h3 id="g-nivel">Dificuldade</h3>
     <div class="seg" role="group" aria-label="Dificuldade">
-      <button data-lv="1">Fácil</button><button data-lv="2">Médio</button><button data-lv="3">Difícil</button>
+      <button data-lv="1">Fácil</button><button data-lv="2">Médio</button><button data-lv="3">Difícil</button><button data-lv="4">Especialista</button>
     </div>
   </section>
   <section class="grp" aria-labelledby="g-ajuda"><h3 id="g-ajuda">Ajuda no jogo</h3>
     <button data-a="notes" id="notesBtn" aria-pressed="false">Modo anotações: desligado</button>
-    <button data-a="hint">Revelar uma resposta</button>
+    <button data-a="hint">Dica passo a passo</button>
+    <button data-a="reveal">Revelar uma resposta</button>
     <button data-a="check">Verificar erros</button>
     <button data-a="solve">Revelar solução completa</button>
   </section>
   <section class="grp" aria-labelledby="g-ferr"><h3 id="g-ferr">Ferramentas</h3>
+    <button data-a="share">Compartilhar este desafio</button>
     <button data-a="print">Imprimir Sudoku</button>
     <button data-a="clear">Apagar meus números</button>
   </section>
+  <section class="grp" aria-labelledby="g-voce"><h3 id="g-voce">Você</h3>
+    <button data-a="stats">Estatísticas e conquistas</button>
+    <button data-a="settings">Configurações</button>
+  </section>
   <section class="grp" aria-labelledby="g-info"><h3 id="g-info">Informações</h3>
     <button data-a="how">Como jogar</button>
+    <button data-a="install" id="installBtn" hidden>Instalar aplicativo</button>
     <button data-a="credits">Créditos</button>
   </section>
   <p class="credit">Desenvolvido por <a href="https://eliseuangelos.github.io/" target="_blank" rel="noopener noreferrer">Eliseu Fernandes Laurindo</a></p>
@@ -64,22 +120,23 @@
 <dialog id="win" class="win" aria-labelledby="winTitle">
   <div class="win-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
   <h2 id="winTitle">PARABÉNS! SUDOKU CONCLUÍDO!</h2>
-  <dl class="win-stats"><div><dt>Tempo</dt><dd id="winTime">00:00:00</dd></div><div><dt>Nível</dt><dd id="winLevel">Fácil</dd></div></dl>
+  <dl class="win-stats"><div><dt>Tempo</dt><dd id="winTime">00:00:00</dd></div><div><dt>Nível</dt><dd id="winLevel">Fácil</dd></div><div><dt>Pontos</dt><dd id="winScore">0</dd></div></dl>
+  <p id="winNote" class="win-note"></p>
+  <ul id="winAch" class="win-ach" aria-label="Conquistas desbloqueadas"></ul>
   <div class="win-new" role="group" aria-labelledby="winNew"><p id="winNew">Novo jogo</p>
-    <div class="win-lv"><button type="button" data-wlv="1" style="--n:1">Fácil</button><button type="button" data-wlv="2" style="--n:2">Médio</button><button type="button" data-wlv="3" style="--n:3">Difícil</button></div>
+    <div class="win-lv"><button type="button" data-wlv="1" style="--n:1">Fácil</button><button type="button" data-wlv="2" style="--n:2">Médio</button><button type="button" data-wlv="3" style="--n:3">Difícil</button><button type="button" data-wlv="4" style="--n:4">Especialista</button></div>
   </div>
-  <button type="button" class="win-close" autofocus>Ver tabuleiro</button>
+  <div class="win-actions"><button type="button" class="win-share" id="winShare">Compartilhar</button><button type="button" class="win-close" autofocus>Ver tabuleiro</button></div>
 </dialog>
 <div id="printArea" aria-hidden="true"></div>
-<script src="sudoku-engine.js?v=10"></script>
-<script src="sudoku-game.js?v=10"></script>
-<script src="app.js?v=11"></script>
-<script src="day-night/day-night.js?v=1"></script>
-<script>
-DayNight.init({target:'#alternador'});
-/* a cor da barra do navegador acompanha o tema */
-(function(){var m=document.querySelector('meta[name=theme-color]'),r=document.documentElement;function u(){m.content=getComputedStyle(r).getPropertyValue('--color-theme-meta').trim()}u();addEventListener('daynight:change',u);document.addEventListener('daynight:change',u)})();
-document.querySelectorAll('[data-current-year]').forEach(function(e){e.textContent=new Date().getFullYear()});
-</script>
+<script src="sudoku-solver.js?v=2.0.0"></script>
+<script src="sudoku-engine.js?v=2.0.0"></script>
+<script src="sudoku-bank.js?v=2.0.0"></script>
+<script src="sudoku-store.js?v=2.0.0"></script>
+<script src="sudoku-game.js?v=2.0.0"></script>
+<script src="sudoku-profile.js?v=2.0.0"></script>
+<script src="app.js?v=2.0.0"></script>
+<script src="day-night/day-night.js?v=2.0.0"></script>
+<script src="boot.js?v=2.0.0"></script>
 </body>
 </html>

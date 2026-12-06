@@ -1,0 +1,17 @@
+{
+  "name": "sudoku",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Sudoku em HTML, CSS e JavaScript puros, publicado no GitHub Pages. Sem backend e sem dependências de execução.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node tests/run-tests.js",
+    "test:e2e": "python3 tests/browser-tests.py",
+    "check": "node tools/bump-version.js --check",
+    "bump": "node tools/bump-version.js",
+    "bank": "node tools/build-bank.js 300",
+    "golden": "node tools/make-golden.js"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/eliseuangelos/sudoku.git" },
+  "homepage": "https://eliseuangelos.github.io/sudoku/"
+}
