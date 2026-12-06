@@ -1,6 +1,0 @@
-# Coloque este arquivo na RAIZ do site pessoal (repositório eliseuangelos.github.io).
-# Um robots.txt dentro de /sudoku/ não tem efeito: os buscadores só leem o da raiz do domínio.
-User-agent: *
-Allow: /
-
-Sitemap: https://eliseuangelos.github.io/sitemap.xml
